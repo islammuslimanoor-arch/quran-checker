@@ -14,11 +14,10 @@
     .btn-start { background: #1e8e3e; color: white; border: none; font-weight: bold; font-size: 17px; cursor: pointer; }
     .btn-stop { background: #d93025; color: white; border: none; font-weight: bold; font-size: 17px; cursor: pointer; display: none; }
     .box { font-size: 24px; margin: 10px 0; padding: 15px; background: white; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); line-height: 1.9; min-height: 55px; }
-    .history-box { font-size: 23px; margin: 10px 0; padding: 15px; background: #ffffff; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); line-height: 2; min-height: 100px; max-height: 250px; overflow-y: auto; text-align: right; }
+    .history-box { font-size: 23px; margin: 10px 0; padding: 15px; background: #ffffff; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); line-height: 2; min-height: 110px; max-height: 260px; overflow-y: auto; text-align: right; }
     .label { font-size: 12px; color: #5f6368; margin-bottom: 4px; font-weight: bold; text-align: center; }
     .ok-word { color: #188038; font-weight: bold; }
     .wrong-word { color: #d93025; font-weight: bold; background: #fce8e6; padding: 2px 5px; border-radius: 5px; }
-    .live-word { color: #80868b; font-style: italic; }
     #msg { font-weight: bold; font-size: 15px; margin: 6px 0; color: #1e8e3e; }
   </style>
 </head>
@@ -36,17 +35,17 @@
     <select id="ayatSelect" onchange="showAyat()"><option value="">-- Aayat Chunein --</option></select>
   </div>
   <div class="box"><div class="label" id="ayatInfo">Samne Wali Aayat</div><div id="refText">Upar se Surah ya Para chunein...</div></div>
-  <button id="startBtn" class="btn-start" onclick="startContinuousMic()">🎤 Tilawat Shuru Karein (Bina Ruke)</button>
+  <button id="startBtn" class="btn-start" onclick="startContinuousMic()">🎤 Tilawat Shuru Karein (Instant Color)</button>
   <button id="stopBtn" class="btn-stop" onclick="stopMic()">⏹️ Tilawat Rokein (Stop)</button>
   <p id="msg"></p>
   <div class="history-box">
-    <div class="label">Aap Ki Live Tilawat (Sabz = Sahi | Laal = Alag Lafz)</div>
-    <span id="finalHistory"></span><span id="liveInterim" class="live-word"></span>
+    <div class="label">Sath-Sath Likhi Hui Tilawat (Sabz = Sahi | Laal = Ghalt Lafz)</div>
+    <span id="finalHistory"></span><span id="liveInterim"></span>
   </div>
 </div>
 <script>
   const surahNames = ["Al-Fatihah","Al-Baqarah","Aal-E-Imran","An-Nisa","Al-Ma'idah","Al-An'am","Al-A'raf","Al-Anfal","At-Tawbah","Yunus","Hud","Yusuf","Ar-Ra'd","Ibrahim","Al-Hijr","An-Nahl","Al-Isra","Al-Kahf","Maryam","Ta-Ha","Al-Anbiya","Al-Hajj","Al-Mu'minun","An-Nur","Al-Furqan","Ash-Shu'ara","An-Naml","Al-Qasas","Al-Ankabut","Ar-Rum","Luqman","As-Sajdah","Al-Ahzab","Saba","Fatir","Ya-Sin","As-Saffat","Sad","Az-Zumar","Ghafir","Fussilat","Ash-Shura","Az-Zukhruf","Ad-Dukhan","Al-Jathiyah","Al-Ahqaf","Muhammad","Al-Fath","Al-Hujurat","Qaf","Adh-Dhariyat","At-Tur","An-Najm","Al-Qamar","Ar-Rahman","Al-Waqi'ah","Al-Hadid","Al-Mujadila","Al-Hashr","Al-Mumtahanah","As-Saff","Al-Jumu'ah","Al-Munafiqun","At-Taghabun","At-Talaq","At-Tahrim","Al-Mulk","Al-Qalam","Al-Haqqah","Al-Ma'arij","Nuh","Al-Jinn","Al-Muzzammil","Al-Muddaththir","Al-Qiyamah","Al-Insan","Al-Mursalat","An-Naba","An-Nazi'at","Abasa","At-Takwir","Al-Infitar","Al-Mutaffifin","Al-Inshiqaq","Al-Buruj","At-Tariq","Al-A'la","Al-Ghashiyah","Al-Fajr","Al-Balad","Ash-Shams","Al-Layl","Ad-Duhaa","Ash-Sharh","At-Tin","Al-Alaq","Al-Qadr","Al-Bayyinah","Az-Zalzalah","Al-Adiyat","Al-Qari'ah","At-Takathur","Al-Asr","Al-Humazah","Al-Fil","Quraysh","Al-Ma'un","Al-Kawthar","Al-Kafirun","An-Nasr","Al-Masad","Al-Ikhlas","Al-Falaq","An-Nas"];
-  let ayatsList = [], isListening = false, recognition = null;
+  let ayatsList = [], isListening = false, recognition = null, beepedWords = new Set();
 
   function initDropdown() {
     const mode = document.getElementById('modeSelect').value, mDrop = document.getElementById('mainSelect');
@@ -77,7 +76,7 @@
       showAyat();
     } catch (e) { document.getElementById('refText').innerText = "Internet check karein."; }
   }
-  function getCleanAyatText(idx) {
+function getCleanAyatText(idx) {
     if (!ayatsList[idx]) return "";
     let text = ayatsList[idx].text;
     if (ayatsList[idx].numberInSurah === 1 && ayatsList[idx].surah && ayatsList[idx].surah.number !== 1 && ayatsList[idx].surah.number !== 9) {
@@ -109,11 +108,10 @@
       .trim();
   }
 
-  // Sirf tab alag manna jab lafz bilkul badal jaye (jaise fa'ala ko ja'ala parhna)
   function isSimilarWord(w1, w2) {
     if (!w1 || !w2) return false;
     if (w1 === w2 || w1.includes(w2) || w2.includes(w1)) return true;
-    if (w1[0] !== w2[0] && w1.length <= 3) return false; // Pehla harf bilkul alag ho (fa vs ja) to pakarna
+    if (w1[0] !== w2[0] && w1.length <= 3) return false;
     let common = 0;
     for (let ch of w1) { if (w2.includes(ch)) common++; }
     return (common / Math.max(w1.length, w2.length)) >= 0.55;
@@ -128,8 +126,9 @@
     if (ayatsList.length === 0) { alert("Pehle Surah ya Para chunein!"); return; }
     if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) { alert("Chrome istemal karein"); return; }
     isListening = true;
+    beepedWords.clear();
     document.getElementById('finalHistory').innerHTML = "";
-    document.getElementById('liveInterim').innerText = "";
+    document.getElementById('liveInterim').innerHTML = "";
     document.getElementById('startBtn').style.display = "none";
     document.getElementById('stopBtn').style.display = "block";
     listenLoop();
@@ -138,10 +137,59 @@
   function stopMic() {
     isListening = false;
     if (recognition) try { recognition.stop(); } catch(e) {}
-    document.getElementById('liveInterim').innerText = "";
     document.getElementById('startBtn').style.display = "block";
     document.getElementById('stopBtn').style.display = "none";
-    document.getElementById('msg').innerText = "⏹️ Tilawat ruk gayi hai. Upar apna result dekh lein.";
+    document.getElementById('msg').innerText = "⏹️ Tilawat ruk gayi hai.";
+  }
+
+  // Har bolte hue lafz ko usi waqt green ya red rang dene wala function
+  function formatAndColorText(text, isFinalChunk) {
+    const aDrop = document.getElementById('ayatSelect');
+    let currIdx = parseInt(aDrop.value);
+    let windowWords = [];
+    let bestMatchIdx = currIdx;
+    let maxHits = -1;
+
+    for (let step = 0; step <= 3; step++) {
+      if (currIdx + step < ayatsList.length) {
+        let aCleanArr = clean(getCleanAyatText(currIdx + step)).split(" ");
+        windowWords = windowWords.concat(aCleanArr);
+
+        let hits = 0;
+        clean(text).split(" ").forEach(sw => {
+          if (aCleanArr.some(tw => isSimilarWord(sw, tw))) hits++;
+        });
+        if (hits > maxHits) {
+          maxHits = hits;
+          bestMatchIdx = currIdx + step;
+        }
+      }
+    }
+
+    if (bestMatchIdx > currIdx) {
+      aDrop.selectedIndex = bestMatchIdx;
+      showAyat();
+    } else if (isFinalChunk && bestMatchIdx + 1 < ayatsList.length && maxHits >= 2) {
+      aDrop.selectedIndex = bestMatchIdx + 1;
+      showAyat();
+    }
+
+    let html = "";
+    text.trim().split(/\s+/).forEach((rw, idx) => {
+      let cw = clean(rw);
+      if (!cw) return;
+      if (windowWords.some(tw => isSimilarWord(cw, tw))) {
+        html += '<span class="ok-word">' + rw + '</span> ';
+      } else {
+        html += '<span class="wrong-word">' + rw + '</span> ';
+        let key = currIdx + "_" + idx + "_" + cw;
+        if (!beepedWords.has(key)) {
+          beepedWords.add(key);
+          softBeep();
+        }
+      }
+    });
+    return html;
   }
 
   function listenLoop() {
@@ -149,8 +197,8 @@
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     recognition = new Speech();
     recognition.lang = 'ar-SA';
-    recognition.interimResults = true; // Bolte hi foran screen par likha aane ke liye
-    document.getElementById('msg').innerText = "🎤 Sun raha hoon... Bina ruke parhti jayein...";
+    recognition.interimResults = true;
+    document.getElementById('msg').innerText = "🎤 Sun raha hoon... Bolte hi foran rang badle ga...";
 
     recognition.onresult = function(e) {
       let interimText = "";
@@ -160,72 +208,24 @@
         if (e.results[i].isFinal) {
           finalChunk += e.results[i][0].transcript + " ";
         } else {
-          interimText += e.results[i][0].transcript;
+          interimText += e.results[i][0].transcript + " ";
         }
       }
 
-      // Bolte waqt live halka rang dikhana
-      document.getElementById('liveInterim').innerText = interimText;
+      // Bolte waqt hi foran green/red rang dikhana
+      if (interimText.trim() !== "") {
+        document.getElementById('liveInterim').innerHTML = formatAndColorText(interimText, false);
+      }
 
       if (finalChunk.trim() !== "") {
-        document.getElementById('liveInterim').innerText = "";
-        const aDrop = document.getElementById('ayatSelect');
-        let currIdx = parseInt(aDrop.value);
-
-        // Mojooda aayat aur agli 3 aayaat ke lafz mila kar check karna taake flow na ruke
-        let windowWords = [];
-        let bestMatchIdx = currIdx;
-        let maxHits = -1;
-
-        for (let step = 0; step <= 3; step++) {
-          if (currIdx + step < ayatsList.length) {
-            let aText = getCleanAyatText(currIdx + step);
-            let aCleanArr = clean(aText).split(" ");
-            windowWords = windowWords.concat(aCleanArr);
-
-            let hits = 0;
-            clean(finalChunk).split(" ").forEach(sw => {
-              if (aCleanArr.some(tw => isSimilarWord(sw, tw))) hits++;
-            });
-            if (hits > maxHits) {
-              maxHits = hits;
-              bestMatchIdx = currIdx + step;
-            }
-          }
-        }
-
-        // Screen ko khud ba khud aage wali aayat par le jana
-        if (bestMatchIdx > currIdx) {
-          aDrop.selectedIndex = bestMatchIdx;
-          showAyat();
-        } else if (bestMatchIdx + 1 < ayatsList.length && maxHits >= 2) {
-          aDrop.selectedIndex = bestMatchIdx + 1;
-          showAyat();
-        }
-
-        const spokenWords = finalChunk.trim().split(/\s+/);
-        let chunkHtml = "";
-        let anyMistake = false;
-
-        spokenWords.forEach(rw => {
-          let cw = clean(rw);
-          if (!cw) return;
-          if (windowWords.some(tw => isSimilarWord(cw, tw))) {
-            chunkHtml += '<span class="ok-word">' + rw + '</span> ';
-          } else {
-            chunkHtml += '<span class="wrong-word">' + rw + '</span> ';
-            anyMistake = true;
-          }
-        });
-
+        document.getElementById('liveInterim').innerHTML = "";
         const historyDiv = document.getElementById('finalHistory');
-        historyDiv.innerHTML += chunkHtml + " ";
-        historyDiv.parentElement.scrollTop = historyDiv.parentElement.scrollHeight;
-
-        if (anyMistake) {
-          softBeep();
-        }
+        historyDiv.innerHTML += formatAndColorText(finalChunk, true);
+        beepedWords.clear();
       }
+
+      const box = document.getElementById('finalHistory').parentElement;
+      box.scrollTop = box.scrollHeight;
     };
 
     recognition.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') document.getElementById('msg').innerText = "⚠️ Masla: " + e.error; };
