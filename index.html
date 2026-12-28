@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quran Recitation Checker</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; text-align: center; padding: 15px; background: #eef2f5; margin: 0; }
+    .container { max-width: 500px; margin: auto; }
+    h2 { color: #1e8e3e; margin-bottom: 15px; }
+    select, button { width: 100%; padding: 14px; margin: 8px 0; font-size: 16px; border-radius: 10px; box-sizing: border-box; }
+    select { border: 1px solid #ccc; background: white; font-weight: bold; color: #333; }
+    .btn-mic { background: #1e8e3e; color: white; border: none; font-weight: bold; font-size: 18px; box-shadow: 0 4px 6px rgba(30,142,62,0.3); cursor: pointer; }
+    .btn-mic:active { background: #137333; }
+    .btn-next { background: #1a73e8; color: white; border: none; font-weight: bold; cursor: pointer; display: none; }
+    .box { font-size: 26px; margin: 15px 0; padding: 20px; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); line-height: 1.9; color: #202124; }
+    .mistake { color: #d93025; font-weight: bold; text-decoration: underline; }
+    .correct { color: #188038; }
+    #msg { font-weight: bold; font-size: 17px; margin: 10px 0; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h2>📖 Quran Recitation Checker</h2>
+  
+  <select id="surahSelect" onchange="loadSurah()">
+    <option value="">-- Surah Chunein (1-114) --</option>
+  </select>
+
+  <select id="ayatSelect" onchange="showAyat()">
+    <option value="">-- Pehle Surah Chunein --</option>
+  </select>
+
+  <div id="refText" class="box">Upar se Surah chunein...</div>
+  
+  <button class="btn-mic" onclick="startMic()">🎤 Tilawat Shuru Karein</button>
+  
+  <div id="result" class="box">Aap ki tilawat yahan likhi aaye gi...</div>
+  <p id="msg"></p>
+  
+  <button id="nextBtn" class="btn-next" onclick="nextAyat()">Agli Aayat Parhein ⬅️</button>
+</div>
+
+<script>
+  const sDrop = document.getElementById('surahSelect');
+  let ayatsList = [];
+
+  // 114 Suraton ke naam internet se load karna
+  async function initSurahs() {
+    try {
+      const parts = ["https://", "api.", "alquran.cloud", "/v1/surah"];
+      const res = await fetch(parts.join(""));
+      const json = await res.json();
+      json.data.forEach(s => {
+        let opt = document.createElement('option');
+        opt.value = s.number;
+        opt.innerText = `${s.number}. ${s.englishName} (${s.name})`;
+        sDrop.appendChild(opt);
+      });
+    } catch (e) {
+      for (let i = 1; i <= 114; i++) {
+        let opt = document.createElement('option');
+        opt.value = i;
+        opt.innerText = "Surah Number " + i;
+        sDrop.appendChild(opt);
+      }
+    }
+  }
+  initSurahs();
+
+  async function loadSurah() {
+    const sNo = sDrop.value;
+    if (!sNo) return;
+    document.getElementById('refText').innerText = "Surah load ho rahi hai...";
+    try {
+      const parts = ["https://", "api.", "alquran.cloud", "/v1/surah/", sNo, "/quran-simple-clean"];
+      const res = await fetch(parts.join(""));
+      const json = await res.json();
+      ayatsList = json.data.ayahs;
+      
+      const aDrop = document.getElementById('ayatSelect');
+      aDrop.innerHTML = "";
+      ayatsList.forEach((item, idx) => {
+        let opt = document.createElement('option');
+        opt.value = idx;
+        opt.innerText = "Aayat Number " + item.numberInSurah;
+        aDrop.appendChild(opt);
+      });
+      showAyat();
+    } catch (err) {
+      document.getElementById('refText').innerText = "Internet check karein, Surah load nahi hui.";
+    }
+  }
+
+  function showAyat() {
+    const idx = parseInt(document.getElementById('ayatSelect').value);
+    if (ayatsList[idx]) {
+      document.getElementById('refText').innerText = ayatsList[idx].text;
+      document.getElementById('result').innerText = "...";
+      document.getElementById('msg').innerText = "";
+      document.getElementById('nextBtn').style.display = "none";
+    }
+  }
+
+  function nextAyat() {
+    const aDrop = document.getElementById('ayatSelect');
+    if (aDrop.selectedIndex + 1 < ayatsList.length) {
+      aDrop.selectedIndex += 1;
+      showAyat();
+    }
+  }
+
+  function beep() {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(600, ctx.currentTime);
+    osc.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.35);
+  }
+
+  function clean(t) {
+    return t.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  function startMic() {
+    const targetAyat = document.getElementById('refText').innerText;
+    if (!targetAyat || targetAyat.includes("Surah chunein")) {
+      alert("Pehle upar se Surah chunein!");
+      return;
+    }
+
+    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Speech) { alert("Chrome browser istemal karein"); return; }
+
+    const rec = new Speech();
+    rec.lang = 'ar-SA';
+    document.getElementById('msg').innerText = "🎤 Sun raha hoon... Parhein...";
+
+    rec.onresult = function(e) {
+      const spoken = clean(e.results[0][0].transcript).split(" ");
+      const actual = clean(targetAyat).split(" ");
+      let html = "";
+      let error = false;
+
+      spoken.forEach((w, i) => {
+        if (actual[i] && w === actual[i]) {
+          html += `<span class="correct">${w}</span> `;
+        } else {
+          html += `<span class="mistake">${w} [Ghalti]</span> `;
+          error = true;
+        }
+      });
+
+      document.getElementById('result').innerHTML = html;
+      if (error) {
+        document.getElementById('msg').innerText = "❌ Ghalti hui hai!";
+        beep();
+      } else {
+        document.getElementById('msg').innerText = "✅ MashAllah Bilkul Sahi!";
+        document.getElementById('nextBtn').style.display = "block";
+      }
+    };
+
+    rec.onerror = function(e) {
+      if (e.error === 'no-speech') {
+        document.getElementById('msg').innerText = "⚠️ Awaaz sunai nahi di, dobara bol kar check karein.";
+      } else {
+        document.getElementById('msg').innerText = "⚠️ Masla: " + e.error;
+      }
+    };
+
+    rec.start();
+  }
+</script>
+</body>
+</html>
