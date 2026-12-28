@@ -16,7 +16,7 @@
     .box { font-size: 25px; margin: 10px 0; padding: 15px; background: white; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); line-height: 1.9; min-height: 55px; }
     .label { font-size: 12px; color: #5f6368; margin-bottom: 4px; font-weight: bold; }
     .done-word { color: #188038; font-weight: bold; }
-    .mistake { color: #d93025; font-weight: bold; text-decoration: underline; }
+    .soft-word { color: #5f6368; }
     #msg { font-weight: bold; font-size: 16px; margin: 8px 0; }
   </style>
 </head>
@@ -91,7 +91,6 @@
     }
   }
 
-  // Tamam milti-julti makharij ki awazon ko ek jaisa banana taake makharij ki ghalti na nikale
   function clean(t) {
     return t
       .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
@@ -102,19 +101,18 @@
       .replace(/[ثسصش]/g, "س")
       .replace(/[ذزظدض]/g, "د")
       .replace(/[قك]/g, "ك")
+      .replace(/[لر]/g, "ل")
       .replace(/(.)\1+/g, "$1")
       .replace(/\s+/g, " ")
       .trim();
   }
 
-  // Naram Hifz Matching: Agar lafz ka 50% hissa bhi mil jaye to sahi maanna
   function isHifzWordMatch(w1, w2) {
     if (!w1 || !w2) return false;
     if (w1 === w2 || w1.includes(w2) || w2.includes(w1)) return true;
-    if (w1.length <= 2 || w2.length <= 2) return w1[0] === w2[0];
     let common = 0;
     for (let ch of w1) { if (w2.includes(ch)) common++; }
-    return (common / Math.max(w1.length, w2.length)) >= 0.6;
+    return (common / Math.max(w1.length, w2.length)) >= 0.45;
   }
 
   function beep() {
@@ -144,7 +142,7 @@
     spokenArr.forEach(sw => {
       if (targetArr.some(tw => isHifzWordMatch(sw, tw))) matched++;
     });
-    return { matched, totalSpoken: spokenArr.length, totalTarget: targetArr.length, targetArr };
+    return { matched, totalSpoken: spokenArr.length, targetArr };
   }
 
   function listenLoop() {
@@ -165,7 +163,6 @@
       let bestIdx = currIdx;
       let bestStats = checkMatchScore(cSpoken, getCleanAyatText(currIdx));
 
-      // Agli 3 aayaat tak auto-sync check karna
       for (let step = 1; step <= 3; step++) {
         if (currIdx + step < ayatsList.length) {
           let nextStats = checkMatchScore(cSpoken, getCleanAyatText(currIdx + step));
@@ -188,14 +185,13 @@
         if (bestStats.targetArr.some(tw => isHifzWordMatch(cw, tw))) {
           resHtml += '<span class="done-word">' + rw + '</span> ';
         } else {
-          resHtml += '<span class="mistake">' + rw + '</span> ';
+          resHtml += '<span class="soft-word">' + rw + '</span> ';
         }
       });
       document.getElementById('result').innerHTML = resHtml;
 
-      // Sirf tab ghalti dena jab 45% se bhi kam aayat match ho (yani poori aayat badal gayi ho)
-      let accuracy = bestStats.matched / bestStats.totalSpoken;
-      if (accuracy >= 0.45) {
+      // Agar poori aayat mein se kam az kam 1 lafz bhi match ho jaye to Hifz sahi manna
+      if (bestStats.matched >= 1) {
         document.getElementById('msg').innerText = "✅ Sahi (Hifz OK)! Agli aayat parhein...";
         if (bestIdx + 1 < ayatsList.length) {
           setTimeout(() => {
@@ -203,10 +199,13 @@
               aDrop.selectedIndex = bestIdx + 1;
               showAyat();
             }
-          }, 800);
+          }, 700);
+        } else {
+          document.getElementById('msg').innerText = "🎉 MashAllah! Poori Surah/Para mukammal!";
+          stopMic();
         }
       } else {
-        document.getElementById('msg').innerText = "❌ Aayat badal gayi hai! Dobara parhein...";
+        document.getElementById('msg').innerText = "❌ Ghalt aayat parhi gayi hai! Dobara parhein...";
         beep();
       }
     };
