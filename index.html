@@ -6,98 +6,151 @@
   <title>Quran Recitation Checker</title>
   <style>
     body { font-family: 'Segoe UI', Tahoma, sans-serif; text-align: center; padding: 15px; background: #eef2f5; margin: 0; }
-    .container { max-width: 500px; margin: auto; }
-    h2 { color: #1e8e3e; margin-bottom: 15px; }
-    select, button { width: 100%; padding: 14px; margin: 8px 0; font-size: 16px; border-radius: 10px; box-sizing: border-box; }
+    .container { max-width: 520px; margin: auto; }
+    h2 { color: #1e8e3e; margin-bottom: 12px; }
+    .row { display: flex; gap: 8px; margin-bottom: 8px; }
+    select, button { width: 100%; padding: 12px; font-size: 15px; border-radius: 10px; box-sizing: border-box; }
     select { border: 1px solid #ccc; background: white; font-weight: bold; color: #333; }
-    .btn-mic { background: #1e8e3e; color: white; border: none; font-weight: bold; font-size: 18px; box-shadow: 0 4px 6px rgba(30,142,62,0.3); cursor: pointer; }
-    .btn-mic:active { background: #137333; }
-    .btn-next { background: #1a73e8; color: white; border: none; font-weight: bold; cursor: pointer; display: none; }
-    .box { font-size: 26px; margin: 15px 0; padding: 20px; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); line-height: 1.9; color: #202124; }
+    .btn-start { background: #1e8e3e; color: white; border: none; font-weight: bold; font-size: 17px; cursor: pointer; box-shadow: 0 4px 6px rgba(30,142,62,0.3); }
+    .btn-stop { background: #d93025; color: white; border: none; font-weight: bold; font-size: 17px; cursor: pointer; display: none; }
+    .box { font-size: 25px; margin: 12px 0; padding: 18px; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); line-height: 1.9; color: #202124; min-height: 60px; }
+    .label { font-size: 13px; color: #5f6368; margin-bottom: 5px; font-weight: bold; }
     .mistake { color: #d93025; font-weight: bold; text-decoration: underline; }
     .correct { color: #188038; }
-    #msg { font-weight: bold; font-size: 17px; margin: 10px 0; }
+    #msg { font-weight: bold; font-size: 16px; margin: 8px 0; }
+    .nav-btns { display: flex; gap: 8px; margin-top: 8px; }
+    .btn-nav { background: #1a73e8; color: white; border: none; font-weight: bold; cursor: pointer; padding: 10px; }
   </style>
 </head>
 <body>
 <div class="container">
   <h2>📖 Quran Recitation Checker</h2>
-  
-  <select id="surahSelect" onchange="loadSurah()">
-    <option value="">-- Surah Chunein (1-114) --</option>
-  </select>
 
-  <select id="ayatSelect" onchange="showAyat()">
-    <option value="">-- Pehle Surah Chunein --</option>
-  </select>
+  <div class="row">
+    <select id="modeSelect" onchange="changeMode()">
+      <option value="surah">Surah Ke Hisab Se (1-114)</option>
+      <option value="juz">Para / Juz Ke Hisab Se (1-30)</option>
+    </select>
+  </div>
 
-  <div id="refText" class="box">Upar se Surah chunein...</div>
+  <div class="row">
+    <select id="mainSelect" onchange="loadList()">
+      <option value="">-- Chunein --</option>
+    </select>
+
+    <select id="ayatSelect" onchange="showAyat()">
+      <option value="">-- Aayat Chunein --</option>
+    </select>
+  </div>
+
+  <div class="box">
+    <div class="label" id="ayatInfo">Asal Aayat</div>
+    <div id="refText">Upar se Surah ya Para chunein...</div>
+  </div>
   
-  <button class="btn-mic" onclick="startMic()">🎤 Tilawat Shuru Karein</button>
+  <button id="startBtn" class="btn-start" onclick="startContinuousMic()">🎤 Lagatar Tilawat Shuru Karein</button>
+  <button id="stopBtn" class="btn-stop" onclick="stopMic()">⏹️ Tilawat Rokein (Stop)</button>
   
-  <div id="result" class="box">Aap ki tilawat yahan likhi aaye gi...</div>
+  <div class="box">
+    <div class="label">Aap Ki Tilawat</div>
+    <div id="result">...</div>
+  </div>
   <p id="msg"></p>
-  
-  <button id="nextBtn" class="btn-next" onclick="nextAyat()">Agli Aayat Parhein ⬅️</button>
+
+  <div class="nav-btns">
+    <button class="btn-nav" onclick="prevAyat()">➡️ Pichli Aayat</button>
+    <button class="btn-nav" onclick="nextAyat()">Agli Aayat ⬅️</button>
+  </div>
 </div>
 
 <script>
-  const sDrop = document.getElementById('surahSelect');
   let ayatsList = [];
+  let isListening = false;
+  let recognition = null;
 
-  async function initSurahs() {
-    try {
-      const parts = ["https://", "api.", "alquran.cloud", "/v1/surah"];
-      const res = await fetch(parts.join(""));
-      const json = await res.json();
-      json.data.forEach(s => {
-        let opt = document.createElement('option');
-        opt.value = s.number;
-        opt.innerText = `${s.number}. ${s.englishName} (${s.name})`;
-        sDrop.appendChild(opt);
-      });
-    } catch (e) {
-      for (let i = 1; i <= 114; i++) {
+  async function initDropdown() {
+    const mode = document.getElementById('modeSelect').value;
+    const mDrop = document.getElementById('mainSelect');
+    mDrop.innerHTML = '<option value="">-- Chunein --</option>';
+
+    if (mode === 'surah') {
+      try {
+        const parts = ["https://", "api.", "alquran.cloud", "/v1/surah"];
+        const res = await fetch(parts.join(""));
+        const json = await res.json();
+        json.data.forEach(s => {
+          let opt = document.createElement('option');
+          opt.value = s.number;
+          opt.innerText = `${s.number}. ${s.englishName} (${s.name})`;
+          mDrop.appendChild(opt);
+        });
+      } catch (e) {
+        for (let i = 1; i <= 114; i++) {
+          let opt = document.createElement('option');
+          opt.value = i;
+          opt.innerText = "Surah " + i;
+          mDrop.appendChild(opt);
+        }
+      }
+    } else {
+      for (let i = 1; i <= 30; i++) {
         let opt = document.createElement('option');
         opt.value = i;
-        opt.innerText = "Surah Number " + i;
-        sDrop.appendChild(opt);
+        opt.innerText = "Para (Juz) Number " + i;
+        mDrop.appendChild(opt);
       }
     }
   }
-  initSurahs();
 
-  async function loadSurah() {
-    const sNo = sDrop.value;
-    if (!sNo) return;
-    document.getElementById('refText').innerText = "Surah load ho rahi hai...";
+  function changeMode() {
+    stopMic();
+    document.getElementById('ayatSelect').innerHTML = '<option value="">-- Aayat Chunein --</option>';
+    document.getElementById('refText').innerText = "Upar se Surah ya Para chunein...";
+    initDropdown();
+  }
+
+  initDropdown();
+
+  async function loadList() {
+    stopMic();
+    const mode = document.getElementById('modeSelect').value;
+    const val = document.getElementById('mainSelect').value;
+    if (!val) return;
+
+    document.getElementById('refText').innerText = "Load ho raha hai...";
     try {
-      const parts = ["https://", "api.", "alquran.cloud", "/v1/surah/", sNo, "/quran-simple-clean"];
+      const endpoint = mode === 'surah' ? `surah/${val}/quran-simple-clean` : `juz/${val}/quran-simple-clean`;
+      const parts = ["https://", "api.", "alquran.cloud", "/v1/", endpoint];
       const res = await fetch(parts.join(""));
       const json = await res.json();
       ayatsList = json.data.ayahs;
-      
+
       const aDrop = document.getElementById('ayatSelect');
       aDrop.innerHTML = "";
       ayatsList.forEach((item, idx) => {
         let opt = document.createElement('option');
         opt.value = idx;
-        opt.innerText = "Aayat Number " + item.numberInSurah;
+        let sName = item.surah ? item.surah.englishName + " - " : "";
+        opt.innerText = `${sName}Aayat ${item.numberInSurah}`;
         aDrop.appendChild(opt);
       });
       showAyat();
     } catch (err) {
-      document.getElementById('refText').innerText = "Internet check karein, Surah load nahi hui.";
+      document.getElementById('refText').innerText = "Internet check karein, load nahi hua.";
     }
   }
 
   function showAyat() {
     const idx = parseInt(document.getElementById('ayatSelect').value);
     if (ayatsList[idx]) {
-      document.getElementById('refText').innerText = ayatsList[idx].text;
+      let text = ayatsList[idx].text;
+      // Surah Fatiha ke ilawa baqi Suraton ki pehli aayat se extra Bismillah hatana
+      if (ayatsList[idx].numberInSurah === 1 && ayatsList[idx].surah && ayatsList[idx].surah.number !== 1 && ayatsList[idx].surah.number !== 9) {
+        text = text.replace("بسم الله الرحمن الرحيم ", "").trim();
+      }
+      document.getElementById('refText').innerText = text;
+      document.getElementById('ayatInfo').innerText = `Aayat ${idx + 1} / ${ayatsList.length}`;
       document.getElementById('result').innerText = "...";
-      document.getElementById('msg').innerText = "";
-      document.getElementById('nextBtn').style.display = "none";
     }
   }
 
@@ -105,6 +158,19 @@
     const aDrop = document.getElementById('ayatSelect');
     if (aDrop.selectedIndex + 1 < ayatsList.length) {
       aDrop.selectedIndex += 1;
+      showAyat();
+      return true;
+    } else {
+      document.getElementById('msg').innerText = "🎉 MashAllah! Poori Surah/Para mukammal ho gaya!";
+      stopMic();
+      return false;
+    }
+  }
+
+  function prevAyat() {
+    const aDrop = document.getElementById('ayatSelect');
+    if (aDrop.selectedIndex > 0) {
+      aDrop.selectedIndex -= 1;
       showAyat();
     }
   }
@@ -119,32 +185,53 @@
     osc.stop(ctx.currentTime + 0.35);
   }
 
-  // Smart Arabic Cleaning (Alif, Hamza, Ya aur Harakat ko normalize karna)
   function clean(t) {
     return t
-      .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "") // Harakat hatana
-      .replace(/[أإآٱ]/g, "ا") // Tamam Alif ko ek jaisa karna
-      .replace(/ى/g, "ي") // Alif Maqsoora ko Ya karna
-      .replace(/ة/g, "ه") // Gol Ta ko Ha karna
+      .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+      .replace(/[أإآٱ]/g, "ا")
+      .replace(/ى/g, "ي")
+      .replace(/ة/g, "ه")
       .replace(/\s+/g, " ")
       .trim();
   }
 
-  function startMic() {
+  function startContinuousMic() {
     const targetAyat = document.getElementById('refText').innerText;
-    if (!targetAyat || targetAyat.includes("Surah chunein")) {
-      alert("Pehle upar se Surah chunein!");
+    if (!targetAyat || targetAyat.includes("Upar se")) {
+      alert("Pehle Surah ya Para chunein!");
       return;
     }
 
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Speech) { alert("Chrome browser istemal karein"); return; }
 
-    const rec = new Speech();
-    rec.lang = 'ar-SA';
-    document.getElementById('msg').innerText = "🎤 Sun raha hoon... Parhein...";
+    isListening = true;
+    document.getElementById('startBtn').style.display = "none";
+    document.getElementById('stopBtn').style.display = "block";
+    listenLoop();
+  }
 
-    rec.onresult = function(e) {
+  function stopMic() {
+    isListening = false;
+    if (recognition) {
+      try { recognition.stop(); } catch(e) {}
+    }
+    document.getElementById('startBtn').style.display = "block";
+    document.getElementById('stopBtn').style.display = "none";
+  }
+
+  function listenLoop() {
+    if (!isListening) return;
+
+    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    recognition = new Speech();
+    recognition.lang = 'ar-SA';
+    recognition.interimResults = false;
+
+    document.getElementById('msg').innerText = "🎤 Sun raha hoon... Aayat parhein...";
+
+    recognition.onresult = function(e) {
+      const targetAyat = document.getElementById('refText').innerText;
       const rawSpoken = e.results[0][0].transcript;
       const spokenWords = rawSpoken.trim().split(/\s+/);
       const cleanSpoken = clean(rawSpoken).split(" ");
@@ -153,7 +240,6 @@
       let html = "";
       let errorCount = 0;
 
-      // Har parhe hue lafz ko asal aayat mein check karna
       cleanSpoken.forEach((w, i) => {
         if (cleanActual[i] === w || cleanActual.includes(w)) {
           html += `<span class="correct">${spokenWords[i]}</span> `;
@@ -163,30 +249,39 @@
         }
       });
 
-      // Agar poori aayat mukammal nahi parhi (lafz kam hain)
       if (cleanSpoken.length < cleanActual.length) {
         errorCount++;
       }
 
       document.getElementById('result').innerHTML = html;
+
       if (errorCount > 0) {
-        document.getElementById('msg').innerText = "❌ Ghalti hui hai ya aayat adhoori hai!";
+        document.getElementById('msg').innerText = "❌ Ghalti hui hai! Dobara yehi aayat parhein...";
         beep();
       } else {
-        document.getElementById('msg').innerText = "✅ MashAllah Bilkul Sahi!";
-        document.getElementById('nextBtn').style.display = "block";
+        document.getElementById('msg').innerText = "✅ Sahi! Agli aayat parhein...";
+        setTimeout(() => {
+          nextAyat();
+        }, 1200);
       }
     };
 
-    rec.onerror = function(e) {
-      if (e.error === 'no-speech') {
-        document.getElementById('msg').innerText = "⚠️ Awaaz sunai nahi di, dobara bol kar check karein.";
-      } else {
+    recognition.onerror = function(e) {
+      if (e.error !== 'no-speech' && e.error !== 'aborted') {
         document.getElementById('msg').innerText = "⚠️ Masla: " + e.error;
       }
     };
 
-    rec.start();
+    // Ek aayat khatam hone par khud ba khud dobara sunna shuru karna
+    recognition.onend = function() {
+      if (isListening) {
+        setTimeout(() => {
+          listenLoop();
+        }, 400);
+      }
+    };
+
+    recognition.start();
   }
 </script>
 </body>
