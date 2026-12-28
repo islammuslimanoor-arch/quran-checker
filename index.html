@@ -45,7 +45,6 @@
   const sDrop = document.getElementById('surahSelect');
   let ayatsList = [];
 
-  // 114 Suraton ke naam internet se load karna
   async function initSurahs() {
     try {
       const parts = ["https://", "api.", "alquran.cloud", "/v1/surah"];
@@ -120,8 +119,15 @@
     osc.stop(ctx.currentTime + 0.35);
   }
 
+  // Smart Arabic Cleaning (Alif, Hamza, Ya aur Harakat ko normalize karna)
   function clean(t) {
-    return t.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "").replace(/\s+/g, " ").trim();
+    return t
+      .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "") // Harakat hatana
+      .replace(/[أإآٱ]/g, "ا") // Tamam Alif ko ek jaisa karna
+      .replace(/ى/g, "ي") // Alif Maqsoora ko Ya karna
+      .replace(/ة/g, "ه") // Gol Ta ko Ha karna
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
   function startMic() {
@@ -139,23 +145,32 @@
     document.getElementById('msg').innerText = "🎤 Sun raha hoon... Parhein...";
 
     rec.onresult = function(e) {
-      const spoken = clean(e.results[0][0].transcript).split(" ");
-      const actual = clean(targetAyat).split(" ");
+      const rawSpoken = e.results[0][0].transcript;
+      const spokenWords = rawSpoken.trim().split(/\s+/);
+      const cleanSpoken = clean(rawSpoken).split(" ");
+      const cleanActual = clean(targetAyat).split(" ");
+      
       let html = "";
-      let error = false;
+      let errorCount = 0;
 
-      spoken.forEach((w, i) => {
-        if (actual[i] && w === actual[i]) {
-          html += `<span class="correct">${w}</span> `;
+      // Har parhe hue lafz ko asal aayat mein check karna
+      cleanSpoken.forEach((w, i) => {
+        if (cleanActual[i] === w || cleanActual.includes(w)) {
+          html += `<span class="correct">${spokenWords[i]}</span> `;
         } else {
-          html += `<span class="mistake">${w} [Ghalti]</span> `;
-          error = true;
+          html += `<span class="mistake">${spokenWords[i]} [Ghalti]</span> `;
+          errorCount++;
         }
       });
 
+      // Agar poori aayat mukammal nahi parhi (lafz kam hain)
+      if (cleanSpoken.length < cleanActual.length) {
+        errorCount++;
+      }
+
       document.getElementById('result').innerHTML = html;
-      if (error) {
-        document.getElementById('msg').innerText = "❌ Ghalti hui hai!";
+      if (errorCount > 0) {
+        document.getElementById('msg').innerText = "❌ Ghalti hui hai ya aayat adhoori hai!";
         beep();
       } else {
         document.getElementById('msg').innerText = "✅ MashAllah Bilkul Sahi!";
