@@ -144,7 +144,6 @@
     const idx = parseInt(document.getElementById('ayatSelect').value);
     if (ayatsList[idx]) {
       let text = ayatsList[idx].text;
-      // Surah Fatiha ke ilawa baqi Suraton ki pehli aayat se extra Bismillah hatana
       if (ayatsList[idx].numberInSurah === 1 && ayatsList[idx].surah && ayatsList[idx].surah.number !== 1 && ayatsList[idx].surah.number !== 9) {
         text = text.replace("بسم الله الرحمن الرحيم ", "").trim();
       }
@@ -188,11 +187,27 @@
   function clean(t) {
     return t
       .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
-      .replace(/[أإآٱ]/g, "ا")
-      .replace(/ى/g, "ي")
-      .replace(/ة/g, "ه")
+      .replace(/[أإآٱءؤئ]/g, "ا")
+      .replace(/[ىي]/g, "ي")
+      .replace(/[ةهح]/g, "ه")
+      .replace(/[تط]/g, "ت")
+      .replace(/[ثسص]/g, "س")
+      .replace(/[ذزظ]/g, "ز")
+      .replace(/[دض]/g, "د")
+      .replace(/[قك]/g, "ك")
       .replace(/\s+/g, " ")
       .trim();
+  }
+
+  function isSimilarWord(w1, w2) {
+    if (w1 === w2) return true;
+    if (Math.abs(w1.length - w2.length) > 1) return false;
+    let diff = 0;
+    const maxLen = Math.max(w1.length, w2.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (w1[i] !== w2[i]) diff++;
+    }
+    return diff <= 1 && maxLen >= 3;
   }
 
   function startContinuousMic() {
@@ -241,7 +256,8 @@
       let errorCount = 0;
 
       cleanSpoken.forEach((w, i) => {
-        if (cleanActual[i] === w || cleanActual.includes(w)) {
+        const matched = cleanActual.some(actWord => isSimilarWord(w, actWord));
+        if (matched) {
           html += `<span class="correct">${spokenWords[i]}</span> `;
         } else {
           html += `<span class="mistake">${spokenWords[i]} [Ghalti]</span> `;
@@ -249,14 +265,14 @@
         }
       });
 
-      if (cleanSpoken.length < cleanActual.length) {
+      if (cleanSpoken.length < cleanActual.length - 1) {
         errorCount++;
       }
 
       document.getElementById('result').innerHTML = html;
 
       if (errorCount > 0) {
-        document.getElementById('msg').innerText = "❌ Ghalti hui hai! Dobara yehi aayat parhein...";
+        document.getElementById('msg').innerText = "❌ Lafz chhoot gaya ya ghalt parha! Dobara parhein...";
         beep();
       } else {
         document.getElementById('msg').innerText = "✅ Sahi! Agli aayat parhein...";
@@ -267,22 +283,17 @@
     };
 
     recognition.onerror = function(e) {
-      if (e.error !== 'no-speech' && e.error !== 'aborted') {
-        document.getElementById('msg').innerText = "⚠️ Masla: " + e.error;
-      }
-    };
-
-    // Ek aayat khatam hone par khud ba khud dobara sunna shuru karna
-    recognition.onend = function() {
-      if (isListening) {
-        setTimeout(() => {
-          listenLoop();
-        }, 400);
-      }
-    };
-
-    recognition.start();
-  }
-</script>
-</body>
-</html>
+Use code with caution.
+if (e.error !== 'no-speech' && e.error !== 'aborted') {
+document.getElementById('msg').innerText = "⚠️ Masla: " + e.error;
+}
+};
+recognition.onend = function() {
+if (isListening) {
+setTimeout(() => {
+listenLoop();
+}, 400);
+}
+};
+recognition.start();
+}
