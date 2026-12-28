@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Quran Recitation Checker</title>
+  <title>Quran Hifz Checker</title>
   <style>
     body { font-family: sans-serif; text-align: center; padding: 12px; background: #eef2f5; margin: 0; }
     .container { max-width: 520px; margin: auto; }
@@ -22,7 +22,7 @@
 </head>
 <body>
 <div class="container">
-  <h2>📖 Quran Recitation Checker</h2>
+  <h2>📖 Quran Hifz Checker</h2>
   <div class="row">
     <select id="modeSelect" onchange="changeMode()">
       <option value="surah">Surah Ke Hisab Se (1-114)</option>
@@ -91,22 +91,35 @@
     }
   }
 
+  // Tamam milti-julti makharij ki awazon ko ek jaisa banana taake makharij ki ghalti na nikale
   function clean(t) {
-    return t.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "").replace(/[أإآٱءؤئ]/g, "ا").replace(/[ىي]/g, "ي").replace(/[ةهح]/g, "ه").replace(/[تط]/g, "ت").replace(/[ثسص]/g, "س").replace(/[ذزظ]/g, "ز").replace(/[دض]/g, "د").replace(/[قك]/g, "ك").replace(/(.)\1+/g, "$1").replace(/\s+/g, " ").trim();
+    return t
+      .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, "")
+      .replace(/[أإآٱءؤئعغ]/g, "ا")
+      .replace(/[ىي]/g, "ي")
+      .replace(/[ةهحخ]/g, "ه")
+      .replace(/[تط]/g, "ت")
+      .replace(/[ثسصش]/g, "س")
+      .replace(/[ذزظدض]/g, "د")
+      .replace(/[قك]/g, "ك")
+      .replace(/(.)\1+/g, "$1")
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
-  function isSimilarWord(w1, w2) {
+  // Naram Hifz Matching: Agar lafz ka 50% hissa bhi mil jaye to sahi maanna
+  function isHifzWordMatch(w1, w2) {
     if (!w1 || !w2) return false;
     if (w1 === w2 || w1.includes(w2) || w2.includes(w1)) return true;
-    if (Math.abs(w1.length - w2.length) > 2) return false;
-    let diff = 0, maxLen = Math.max(w1.length, w2.length);
-    for (let i = 0; i < maxLen; i++) if (w1[i] !== w2[i]) diff++;
-    return diff <= 1 && maxLen >= 3;
+    if (w1.length <= 2 || w2.length <= 2) return w1[0] === w2[0];
+    let common = 0;
+    for (let ch of w1) { if (w2.includes(ch)) common++; }
+    return (common / Math.max(w1.length, w2.length)) >= 0.6;
   }
 
   function beep() {
     const ctx = new (window.AudioContext || window.webkitAudioContext)(), osc = ctx.createOscillator();
-    osc.frequency.setValueAtTime(600, ctx.currentTime); osc.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.35);
+    osc.frequency.setValueAtTime(550, ctx.currentTime); osc.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.35);
   }
 
   function startContinuousMic() {
@@ -129,7 +142,7 @@
     const targetArr = clean(targetText).split(" ");
     let matched = 0;
     spokenArr.forEach(sw => {
-      if (targetArr.some(tw => isSimilarWord(sw, tw))) matched++;
+      if (targetArr.some(tw => isHifzWordMatch(sw, tw))) matched++;
     });
     return { matched, totalSpoken: spokenArr.length, totalTarget: targetArr.length, targetArr };
   }
@@ -139,7 +152,7 @@
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     recognition = new Speech();
     recognition.lang = 'ar-SA';
-    document.getElementById('msg').innerText = "🎤 Sun raha hoon... Parhein...";
+    document.getElementById('msg').innerText = "🎤 Sun raha hoon... Rawangi se parhein...";
 
     recognition.onresult = function(e) {
       const raw = e.results[0][0].transcript;
@@ -152,8 +165,8 @@
       let bestIdx = currIdx;
       let bestStats = checkMatchScore(cSpoken, getCleanAyatText(currIdx));
 
-      // Check karna ke kahin aap agli 1 ya 2 aayaat par to nahi pahunch gayin (Auto-Sync)
-      for (let step = 1; step <= 2; step++) {
+      // Agli 3 aayaat tak auto-sync check karna
+      for (let step = 1; step <= 3; step++) {
         if (currIdx + step < ayatsList.length) {
           let nextStats = checkMatchScore(cSpoken, getCleanAyatText(currIdx + step));
           if (nextStats.matched > bestStats.matched) {
@@ -163,7 +176,6 @@
         }
       }
 
-      // Agar agli aayat par pahunch gayin to dropdown aur screen ko khud ba khud update karna
       if (bestIdx !== currIdx) {
         aDrop.selectedIndex = bestIdx;
         document.getElementById('refText').innerText = getCleanAyatText(bestIdx);
@@ -173,27 +185,28 @@
       let resHtml = "";
       sWords.forEach(rw => {
         let cw = clean(rw);
-        if (bestStats.targetArr.some(tw => isSimilarWord(cw, tw))) {
+        if (bestStats.targetArr.some(tw => isHifzWordMatch(cw, tw))) {
           resHtml += '<span class="done-word">' + rw + '</span> ';
         } else {
-          resHtml += '<span class="mistake">' + rw + ' [Ghalti]</span> ';
+          resHtml += '<span class="mistake">' + rw + '</span> ';
         }
       });
       document.getElementById('result').innerHTML = resHtml;
 
+      // Sirf tab ghalti dena jab 45% se bhi kam aayat match ho (yani poori aayat badal gayi ho)
       let accuracy = bestStats.matched / bestStats.totalSpoken;
-      if (accuracy >= 0.7) {
-        document.getElementById('msg').innerText = "✅ Sahi parha! Agli aayat parhein...";
-        if (bestStats.matched >= bestStats.totalTarget - 1 && bestIdx + 1 < ayatsList.length) {
+      if (accuracy >= 0.45) {
+        document.getElementById('msg').innerText = "✅ Sahi (Hifz OK)! Agli aayat parhein...";
+        if (bestIdx + 1 < ayatsList.length) {
           setTimeout(() => {
             if (isListening) {
               aDrop.selectedIndex = bestIdx + 1;
               showAyat();
             }
-          }, 900);
+          }, 800);
         }
       } else {
-        document.getElementById('msg').innerText = "❌ Ghalti hui hai! Dobara parhein...";
+        document.getElementById('msg').innerText = "❌ Aayat badal gayi hai! Dobara parhein...";
         beep();
       }
     };
